@@ -8,10 +8,13 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -21,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioManager: AudioManager
     private var previousAudioMode = AudioManager.MODE_NORMAL
     private var focusRequest: AudioFocusRequest? = null
+    private var pendingKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,12 +33,19 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         live = GeminiLiveClient(
             onStatus = { value -> runOnUiThread { status.text = value } },
-            onError = { value -> runOnUiThread { status.text = "Connection error: " + value; connect.isEnabled = true; releaseAudioRoute() } },
-            onReady = { runOnUiThread { status.text = "Gemini Live connected · microphone active"; connect.isEnabled = true } }
+            onError = { value -> runOnUiThread {
+                status.text = "Connection error: " + value
+                connect.isEnabled = true
+                connect.text = "Connect Gemini Live"
+                releaseAudioRoute()
+            } },
+            onReady = { runOnUiThread {
+                status.text = "Gemini Live connected · microphone active"
+                connect.isEnabled = true
+                connect.text = "Disconnect"
+            } },
+            executeTool = { name, args -> executeComputerAction(name, args) }
         )
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
-        }
     }
 
     private fun buildUi() {
@@ -73,15 +84,25 @@ class MainActivity : AppCompatActivity() {
         connect = Button(this).apply {
             text = "Connect Gemini Live"
             setOnClickListener {
+                if (liveConnected()) {
+                    live.close()
+                    status.text = "Disconnected"
+                    text = "Connect Gemini Live"
+                    releaseAudioRoute()
+                    return@setOnClickListener
+                }
                 val key = apiKey.text.toString().trim()
                 if (key.isEmpty()) {
                     status.text = "Enter your Gemini API key"
                     return@setOnClickListener
                 }
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingKey = key
                     ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+                    status.text = "Microphone permission is required"
                     return@setOnClickListener
                 }
+                hideKeyboard()
                 requestAudioRoute()
                 isEnabled = false
                 status.text = "Opening Gemini Live session…"
@@ -96,6 +117,52 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
+    private fun liveConnected(): Boolean = connect.text.toString() == "Disconnect"
+
+    private fun hideKeyboard() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(apiKey.windowToken, 0)
+    }
+
+    private fun executeComputerAction(name: String, args: JSONObject): JSONObject {
+        if (name != "computer_action") return JSONObject().put("ok", false).put("error", "Unknown tool")
+        return when (args.optString("action")) {
+            "get_device_info" -> JSONObject()
+                .put("ok", true)
+                .put("manufacturer", android.os.Build.MANUFACTURER)
+                .put("model", android.os.Build.MODEL)
+                .put("android_version", android.os.Build.VERSION.RELEASE)
+                .put("sdk", android.os.Build.VERSION.SDK_INT)
+            "set_volume" -> {
+                val requested = args.optInt("volume", -1).coerceIn(0, 100)
+                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val value = (max * requested / 100.0).toInt()
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+                JSONObject().put("ok", true).put("volume_percent", requested)
+            }
+            "open_app" -> {
+                val requested = args.optString("app_name").trim()
+                if (requested.isBlank()) JSONObject().put("ok", false).put("error", "app_name is required")
+                else {
+                    val pm = packageManager
+                    val matches = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                    val match = matches.firstOrNull {
+                        pm.getApplicationLabel(it).toString().equals(requested, ignoreCase = true) ||
+                            it.packageName.equals(requested, ignoreCase = true)
+                    }
+                    val intent = match?.let { pm.getLaunchIntentForPackage(it.packageName) }
+                    if (intent == null) JSONObject().put("ok", false).put("error", "App not found or cannot be launched: $requested")
+                    else {
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        JSONObject().put("ok", true).put("opened", requested)
+                    }
+                }
+            }
+            else -> JSONObject().put("ok", false).put("error", "Unsupported action")
+        }
+    }
+
     private fun requestAudioRoute() {
         previousAudioMode = audioManager.mode
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -105,19 +172,36 @@ class MainActivity : AppCompatActivity() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build())
             .setOnAudioFocusChangeListener { change ->
-                if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) status.text = "Audio focus interrupted"
+                if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) runOnUiThread {
+                    status.text = "Audio focus interrupted"
+                }
             }.build()
         focusRequest = request
         val result = audioManager.requestAudioFocus(request)
-        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            status.text = "Warning: audio focus not granted"
-        }
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) status.text = "Warning: audio focus not granted"
     }
 
     private fun releaseAudioRoute() {
         focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         focusRequest = null
         audioManager.mode = previousAudioMode
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41) {
+            val key = pendingKey
+            pendingKey = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && !key.isNullOrBlank()) {
+                requestAudioRoute()
+                connect.isEnabled = false
+                status.text = "Opening Gemini Live session…"
+                live.connect(key)
+            } else {
+                status.text = "Microphone permission denied"
+                connect.isEnabled = true
+            }
+        }
     }
 
     override fun onDestroy() {
