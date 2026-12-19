@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
+import android.provider.Settings
+import android.net.Uri
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -114,6 +116,21 @@ class MainActivity : AppCompatActivity() {
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
         root.addView(apiKey, LinearLayout.LayoutParams(-1, -2))
         root.addView(connect, LinearLayout.LayoutParams(-1, -2))
+        val overlayButton = Button(this).apply {
+            text = "Enable floating assistant"
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivityForResult(
+                        android.content.Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + packageName)), 42)
+                } else {
+                    startService(android.content.Intent(this@MainActivity,
+                        com.ruhullah.jarvis.overlay.OrbOverlayService::class.java))
+                    status.text = "Floating assistant enabled"
+                }
+            }
+        }
+        root.addView(overlayButton, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
 
