@@ -150,6 +150,24 @@ class MainActivity : AppCompatActivity() {
                 .put("model", android.os.Build.MODEL)
                 .put("android_version", android.os.Build.VERSION.RELEASE)
                 .put("sdk", android.os.Build.VERSION.SDK_INT)
+            "get_battery_status" -> {
+                val battery = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+                JSONObject().put("ok", true).put("battery_percent", percent)
+            }
+            "open_url" -> {
+                val raw = args.optString("url").trim()
+                val uri = try { android.net.Uri.parse(raw) } catch (_: Exception) { null }
+                if (uri == null || uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
+                    JSONObject().put("ok", false).put("error", "Only valid http or https URLs can be opened")
+                } else {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    JSONObject().put("ok", true).put("opened_url", uri.toString())
+                }
+            }
             "set_volume" -> {
                 val requested = args.optInt("volume", -1).coerceIn(0, 100)
                 val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
