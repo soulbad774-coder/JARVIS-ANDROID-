@@ -63,13 +63,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(0xFFEAF8FF.toInt())
             gravity = Gravity.CENTER
         }
-        val orb = TextView(this).apply {
-            text = "◉"
-            textSize = 150f
-            setTextColor(0xFF26A8FF.toInt())
-            gravity = Gravity.CENTER
-            contentDescription = "JARVIS assistant orb"
-        }
+        val orb = JarvisOrbView(this)
         status = TextView(this).apply {
             text = "Ready"
             textSize = 15f
