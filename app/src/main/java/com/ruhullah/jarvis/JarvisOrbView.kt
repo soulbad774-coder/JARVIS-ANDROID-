@@ -30,7 +30,7 @@ class JarvisOrbView(context: Context) : View(context) {
         color = 0xFF111827.toInt()
         style = Paint.Style.FILL
     }
-    private val furAngles = FloatArray(220) { Random(42).nextFloat() * 360f }
+    private val furAngles = FloatArray(220).also { values ->\n        val seeded = Random(42)\n        for (i in values.indices) values[i] = seeded.nextFloat() * 360f\n    }
     private var phase = 0f
     private var animator: ValueAnimator? = null
 
