@@ -45,6 +45,10 @@ class GeminiLiveClient(
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var player: AudioTrack? = null
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    private fun sanitizeSecrets(value: String): String =
+        value.replace(Regex("(?i)(key|access_token)=([^&\\s]+)"), "$1=[REDACTED]")
+            .replace(Regex("(?i)(api[_-]?key|token)(\\s*[:=]\\s*)[\\w.\\-]+"), "$1$2[REDACTED]")
+
     private val setupTimeout = Runnable {
         if (!setupReceived && socket != null) {
             Log.e(TAG, "Gemini setupComplete not received within ${SETUP_TIMEOUT_MS}ms")
@@ -145,9 +149,11 @@ class GeminiLiveClient(
                 val body = try { response?.body?.string()?.take(2000).orEmpty() } catch (_: Exception) { "" }
                 val detail = "WebSocket failure" + (response?.let { " HTTP ${it.code}" } ?: "") +
                     ": ${error.message ?: "unknown error"}" + if (body.isNotBlank()) " · $body" else ""
-                Log.e(TAG, detail, error)
+                val safeDetail = sanitizeSecrets(detail).take(2000)
+                // Do not log the Throwable: OkHttp exception messages can contain the authenticated URL.
+                Log.e(TAG, safeDetail)
                 stopAudio()
-                onError(detail)
+                onError(safeDetail)
             }
         })
     }
@@ -208,6 +214,7 @@ class GeminiLiveClient(
                     val n = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
                     if (n <= 0) { Log.e(TAG, "AudioTrack write failed: $n"); break }
                     offset += n
+                    if (offset == n) Log.i(TAG, "First Gemini PCM frame reached AudioTrack: $n bytes")
                 }
             }
         }, "JARVIS-Speaker").start()
