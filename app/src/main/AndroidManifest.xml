@@ -6,8 +6,8 @@
     <application
         android:theme="@style/AppTheme"
         android:label="J.A.R.V.I.S."
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@drawable/jarvis_orb"
+        android:roundIcon="@drawable/jarvis_orb"
         android:allowBackup="false"
         android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
