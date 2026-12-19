@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Base64
 import android.util.Log
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.LinkedBlockingQueue
@@ -60,7 +61,7 @@ class GeminiLiveClient(
         }
         onStatus("Connecting to Gemini Live…")
         // Google documents API-key authentication on the WebSocket URL. Never log this URL.
-        val url = HttpUrl.get(ENDPOINT).newBuilder().addQueryParameter("key", apiKey).build()
+        val url = ENDPOINT.toHttpUrl().newBuilder().addQueryParameter("key", apiKey).build()
         val request = Request.Builder().url(url).build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
