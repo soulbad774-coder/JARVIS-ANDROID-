@@ -2,6 +2,9 @@ package com.ruhullah.jarvis
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -15,15 +18,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var apiKey: EditText
     private lateinit var connect: Button
     private lateinit var live: GeminiLiveClient
+    private lateinit var audioManager: AudioManager
+    private var previousAudioMode = AudioManager.MODE_NORMAL
+    private var focusRequest: AudioFocusRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         buildUi()
         live = GeminiLiveClient(
             onStatus = { value -> runOnUiThread { status.text = value } },
-            onError = { value -> runOnUiThread { status.text = "Connection error: " + value; connect.isEnabled = true } },
-            onReady = { runOnUiThread { status.text = "Gemini Live connected"; connect.isEnabled = true } }
+            onError = { value -> runOnUiThread { status.text = "Connection error: " + value; connect.isEnabled = true; releaseAudioRoute() } },
+            onReady = { runOnUiThread { status.text = "Gemini Live connected · microphone active"; connect.isEnabled = true } }
         )
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
@@ -75,6 +82,7 @@ class MainActivity : AppCompatActivity() {
                     ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
                     return@setOnClickListener
                 }
+                requestAudioRoute()
                 isEnabled = false
                 status.text = "Opening Gemini Live session…"
                 live.connect(key)
@@ -88,8 +96,33 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
+    private fun requestAudioRoute() {
+        previousAudioMode = audioManager.mode
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build())
+            .setOnAudioFocusChangeListener { change ->
+                if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) status.text = "Audio focus interrupted"
+            }.build()
+        focusRequest = request
+        val result = audioManager.requestAudioFocus(request)
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            status.text = "Warning: audio focus not granted"
+        }
+    }
+
+    private fun releaseAudioRoute() {
+        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        focusRequest = null
+        audioManager.mode = previousAudioMode
+    }
+
     override fun onDestroy() {
         live.close()
+        releaseAudioRoute()
         super.onDestroy()
     }
 }
