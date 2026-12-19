@@ -12,7 +12,7 @@ An independently authored Android assistant project. This repository is not a fo
 - Realtime 16 kHz mono PCM16 microphone streaming and 24 kHz mono PCM16 playback.
 - Android runtime microphone permission, communication audio mode, audio focus, and hardware acoustic echo cancellation when supported.
 - First microphone frame, incoming audio frame, playback, and turn-completion diagnostics.
-- Function declaration and tool-response path for a limited `computer_action` set: open an installed app, report device information, and adjust media volume.
+- Function declaration and tool-response path for a limited `computer_action` set: open an installed app, report device and battery information, adjust media volume, and open validated HTTP/HTTPS links.
 - User-enabled floating assistant overlay with drag and tap-to-open behavior.
 
 ## Not yet implemented or verified
